@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## 0.1.2 (2026-11-26)
+
+- Add opt-in KLAP v2 mappings for existing Kasa switches, outlets, and dimmers while preserving their HomeKit accessory identities.
+- Refresh mapped devices every two seconds so changes made in the TP-Link app or at the switch reach HomeKit.
+- Verify the device identity and reported state when sending power or brightness commands.
+
 ## [8.0.4](https://github.com/plasticrake/homebridge-tplink-smarthome/compare/v8.0.3...v8.0.4) (2026-03-08)
 
 

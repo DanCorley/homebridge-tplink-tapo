@@ -77,6 +77,7 @@ You can also keep legacy manual discovery entries in `devices`. Entries with onl
 - `macAddresses` / `excludeMacAddresses`: legacy allow/deny filters
 - `devices`: mixed manual list; untyped entries are legacy devices, typed entries are Tapo devices
 - `tapoDevices`: Tapo-only manual list
+- `kasaKlapSwitches`: map existing Kasa KLAP v2 switches, relays and dimmers to their reserved IPv4 addresses while keeping their existing HomeKit accessories. Each entry requires `host` and the cached `deviceId`. The platform uses the configured TP-Link account credentials and verifies the device identity before sending a control command. It polls mapped devices every two seconds and publishes power and brightness changes made outside Homebridge to HomeKit.
 - `username` / `password`: Tapo app credentials
 - `timeout`: legacy communication timeout in seconds, default `15`
 - `transport`: legacy device transport, `tcp` or `udp`
@@ -180,6 +181,7 @@ Common publish issues:
 
 Homebridge troubleshooting:
 
+- If a cached Kasa accessory vanishes from legacy UDP 9999 discovery, confirm that the device uses KLAP v2 and verify its device ID and IPv4 address before adding it to `kasaKlapSwitches`. Restart the Tapo child bridge to reload the mapping.
 - `ConfigParseError ... tapoDevices/0 must have required property 'host'`:
   - Use `host` field (or `ip`/`address` if supported by your installed version) and verify each Tapo entry has required fields.
 - `KLAP Handshake failed`:

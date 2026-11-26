@@ -12,6 +12,7 @@ import type {
 } from 'homebridge';
 
 import chalk from 'chalk';
+import { setTimeout as delay } from 'node:timers/promises';
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore
 import fakegato from 'fakegato-history';
@@ -33,10 +34,13 @@ import { L520EAccessory } from './tapo/platformL520EAccessory';
 import { L530Accessory } from './tapo/platformL530Accessory';
 import { P100Accessory } from './tapo/platformP100Accessory';
 import { P110Accessory } from './tapo/platformP110Accessory';
+import KasaKlapSwitch from './tapo/utils/kasa-klap-switch';
 
 // okay for reading json
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const packageConfig = require('../package.json');
+
+const KASA_KLAP_POLL_INTERVAL_MS = 2_000;
 
 export type TplinkSmarthomeAccessoryContext = {
   deviceId?: string;
@@ -63,6 +67,10 @@ export default class TplinkSmarthomePlatform implements DynamicPlatformPlugin {
   > = new Map();
 
   private readonly homekitDevicesById: Map<string, HomekitDevice> = new Map();
+
+  private readonly kasaKlapDeviceIds = new Set<string>();
+
+  private readonly kasaKlapPolling = new AbortController();
 
   private readonly categories: Map<Categories, string> = new Map();
 
@@ -162,6 +170,7 @@ export default class TplinkSmarthomePlatform implements DynamicPlatformPlugin {
 
     this.api.on(APIEvent.DID_FINISH_LAUNCHING, () => {
       this.log.debug(APIEvent.DID_FINISH_LAUNCHING);
+      this.configureKasaKlapSwitches();
 
       client.startDiscovery({
         ...this.config.discoveryOptions,
@@ -222,6 +231,7 @@ export default class TplinkSmarthomePlatform implements DynamicPlatformPlugin {
 
     this.api.on('shutdown', () => {
       this.log.debug('shutdown');
+      this.kasaKlapPolling.abort();
       client.stopDiscovery();
     });
   }
@@ -363,7 +373,10 @@ export default class TplinkSmarthomePlatform implements DynamicPlatformPlugin {
       return;
     }
 
-    if (this.homekitDevicesById.get(deviceId) !== undefined) {
+    if (
+      this.kasaKlapDeviceIds.has(deviceId.toUpperCase()) ||
+      this.homekitDevicesById.get(deviceId) !== undefined
+    ) {
       return;
     }
 
@@ -380,6 +393,112 @@ export default class TplinkSmarthomePlatform implements DynamicPlatformPlugin {
       device.id,
       this.createHomekitDevice(accessory, device)
     );
+  }
+
+  private configureKasaKlapSwitches(): void {
+    const { kasaKlapSwitches, username, password } = this.config;
+    if (kasaKlapSwitches.length === 0) return;
+    if (!username || !password) {
+      this.log.warn('Kasa KLAP devices require TP-Link account credentials');
+      return;
+    }
+
+    const { Switch, Outlet, Lightbulb } = this.Service;
+    const { On, OutletInUse, Brightness } = this.Characteristic;
+    kasaKlapSwitches.forEach(({ host, deviceId }) => {
+      const expectedId = deviceId.toUpperCase();
+      if (this.kasaKlapDeviceIds.has(expectedId)) return;
+      const accessory = [...this.configuredAccessories.values()].find(
+        (entry) => entry.context.deviceId?.toUpperCase() === expectedId
+      );
+      const outlet = accessory?.getService(Outlet);
+      const dimmer = accessory?.getService(Lightbulb);
+      const service = accessory?.getService(Switch) ?? outlet ?? dimmer;
+      if (!accessory || !service) {
+        this.log.warn(
+          'No compatible cached accessory for Kasa KLAP host %s',
+          host
+        );
+        return;
+      }
+
+      const device = new KasaKlapSwitch(host, expectedId, username, password);
+      const on = service.getCharacteristic(On);
+      const outletInUse = outlet?.getCharacteristic(OutletInUse);
+      const brightness = dimmer?.testCharacteristic(Brightness)
+        ? dimmer.getCharacteristic(Brightness)
+        : undefined;
+      let writeRevision = 0;
+
+      on.onGet(() => device.readPower()).onSet(async (value) => {
+        if (typeof value !== 'boolean')
+          throw new Error('Expected switch state');
+        writeRevision += 1;
+        const startedAt = performance.now();
+        await device.writePower(value);
+        this.log.info(
+          '[%s] KLAP power confirmed: %s (%d ms)',
+          accessory.displayName,
+          value,
+          Math.round(performance.now() - startedAt)
+        );
+      });
+      outletInUse?.onGet(() => device.readPower());
+      brightness
+        ?.onGet(() => device.readBrightness())
+        .onSet(async (value) => {
+          if (typeof value !== 'number') throw new Error('Expected brightness');
+          writeRevision += 1;
+          await device.writeBrightness(value);
+        });
+
+      const { signal } = this.kasaKlapPolling;
+      const poll = async (): Promise<void> => {
+        const revision = writeRevision;
+        try {
+          const state = await device.readState();
+          if (signal.aborted || revision !== writeRevision) return;
+          if (on.value !== state.power) {
+            on.updateValue(state.power);
+            this.log.info(
+              '[%s] KLAP state changed: %s',
+              accessory.displayName,
+              state.power
+            );
+          }
+          if (outletInUse && outletInUse.value !== state.power) {
+            outletInUse.updateValue(state.power);
+          }
+          if (
+            brightness &&
+            state.brightness !== undefined &&
+            brightness.value !== state.brightness
+          ) {
+            brightness.updateValue(state.brightness);
+          }
+        } catch (error) {
+          this.log.debug(
+            '[%s] KLAP status read failed: %s',
+            accessory.displayName,
+            error
+          );
+        } finally {
+          if (!signal.aborted) {
+            delay(KASA_KLAP_POLL_INTERVAL_MS, undefined, {
+              signal,
+              ref: false,
+            }).then(poll, () => undefined);
+          }
+        }
+      };
+      this.kasaKlapDeviceIds.add(expectedId);
+      this.log.info(
+        '[%s] Using Kasa KLAP v2 at %s',
+        accessory.displayName,
+        host
+      );
+      poll();
+    });
   }
 
   private discoverTapoDevices(): void {

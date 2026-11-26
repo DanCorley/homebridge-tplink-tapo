@@ -66,6 +66,8 @@ export interface TapoDeviceConfigInput {
   updateInterval?: number | undefined;
   timeout?: number | undefined;
 }
+type KasaKlapDeviceConfig = { host: string; deviceId: string };
+
 export interface TplinkSmarthomeConfigInput {
   // ==================
   // HomeKit
@@ -135,6 +137,8 @@ export interface TplinkSmarthomeConfigInput {
    * Manual list of Tapo devices.
    */
   tapoDevices?: Array<TapoDeviceConfigInput>;
+  /** Cached Kasa devices using KLAP v2 instead of legacy discovery. */
+  kasaKlapSwitches?: KasaKlapDeviceConfig[];
   /**
    * Username used in the Tapo app.
    */
@@ -183,6 +187,7 @@ type TplinkSmarthomeConfigDefault = {
   excludeMacAddresses?: Array<string>;
   devices?: Array<{ host: string; port?: number | undefined }>;
   tapoDevices?: Array<TapoDeviceConfigInput>;
+  kasaKlapSwitches: KasaKlapDeviceConfig[];
   username: string;
   password: string;
 
@@ -199,6 +204,7 @@ export type TplinkSmarthomeConfig = {
   waitTimeUpdate: number;
   username: string;
   password: string;
+  kasaKlapSwitches: KasaKlapDeviceConfig[];
 
   defaultSendOptions: {
     timeout: number;
@@ -243,6 +249,7 @@ export const defaultConfig: TplinkSmarthomeConfigDefault = {
   excludeMacAddresses: undefined,
   devices: undefined,
   tapoDevices: undefined,
+  kasaKlapSwitches: [],
   username: '',
   password: '',
 
@@ -387,6 +394,7 @@ export function parseConfig(
     waitTimeUpdate: c.waitTimeUpdate,
     username: c.username,
     password: c.password,
+    kasaKlapSwitches: c.kasaKlapSwitches,
 
     defaultSendOptions,
 

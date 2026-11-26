@@ -1,8 +1,11 @@
-import { EventEmitter } from 'events';
+import { EventEmitter, once } from 'events';
+import { APIEvent } from 'homebridge';
 import { HomebridgeAPI } from 'homebridge/lib/api';
+import { Client } from 'tplink-smarthome-api';
 // const rewire = require('rewire');
 
 import TplinkTapoPlatform from '../src/platform';
+import KasaKlapSwitch from '../src/tapo/utils/kasa-klap-switch';
 
 // const { TplinkAccessory } = require('../lib/tplink-accessory');
 
@@ -89,5 +92,52 @@ describe('TplinkTapoPlatform', function () {
         );
       });
     });
+  });
+
+  it('publishes external KLAP changes through the existing HomeKit characteristic', async () => {
+    const api = new HomebridgeAPI();
+    const deviceId = 'A'.repeat(40);
+    const startDiscovery = jest
+      .spyOn(Client.prototype, 'startDiscovery')
+      .mockImplementation();
+    const readState = jest
+      .spyOn(KasaKlapSwitch.prototype, 'readState')
+      .mockResolvedValueOnce({ power: false, brightness: undefined })
+      .mockResolvedValue({ power: true, brightness: undefined });
+    const instance = new TplinkTapoPlatform(
+      log,
+      {
+        platform: 'TplinkTapo',
+        username: 'example',
+        password: 'example',
+        emeterPollingInterval: 0,
+        kasaKlapSwitches: [{ host: '192.0.2.10', deviceId }],
+      },
+      api
+    );
+    const { platformAccessory: PlatformAccessory } = api;
+    const accessory = new PlatformAccessory(
+      'Test Switch',
+      api.hap.uuid.generate(deviceId)
+    );
+    accessory.context.deviceId = deviceId;
+    const on = accessory
+      .addService(api.hap.Service.Switch)
+      .getCharacteristic(api.hap.Characteristic.On);
+    on.updateValue(false);
+    instance.configureAccessory(accessory);
+
+    try {
+      const change = once(on, 'change');
+      api.emit(APIEvent.DID_FINISH_LAUNCHING);
+      await expect(change).resolves.toEqual([
+        expect.objectContaining({ oldValue: false, newValue: true }),
+      ]);
+      expect(readState).toHaveBeenCalledTimes(2);
+    } finally {
+      api.emit(APIEvent.SHUTDOWN);
+      startDiscovery.mockRestore();
+      readState.mockRestore();
+    }
   });
 });

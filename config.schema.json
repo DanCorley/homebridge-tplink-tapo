@@ -152,6 +152,19 @@
           }
         }
       },
+      "kasaKlapSwitches": {
+        "title": "Cached Kasa KLAP Devices",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": ["host", "deviceId"],
+          "additionalProperties": false,
+          "properties": {
+            "host": { "type": "string", "format": "ipv4" },
+            "deviceId": { "type": "string", "pattern": "^[0-9A-Fa-f]{40}$" }
+          }
+        }
+      },
       "tapoDevices": {
         "title": "Tapo Devices",
         "type": "array",

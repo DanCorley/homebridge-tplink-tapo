@@ -1,7 +1,7 @@
 {
   "name": "@fredsocial/homebridge-tplink-tapo",
   "displayName": "Homebridge TP-Link Tapo",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Homebridge plugin for legacy TP-Link/Kasa and newer Tapo devices",
   "keywords": [
     "homebridge-plugin",
