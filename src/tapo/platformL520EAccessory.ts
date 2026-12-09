@@ -149,7 +149,7 @@ export class L520EAccessory extends TPLinkPlatformAccessory<L520E> {
         }
       }
       setTimeout(()=>{
-        this.updateState(interval + 300000);
+        this.updateState(interval);
       }, interval);
     }).catch(()=>{
       this.setNoResponse();
@@ -157,10 +157,6 @@ export class L520EAccessory extends TPLinkPlatformAccessory<L520E> {
         this.updateState(interval + 300000);
       }, interval);
     });
-
-    setTimeout(()=>{
-      this.updateState(interval);
-    }, interval);
   }
 
   /**

@@ -138,7 +138,7 @@ export class L510EAccessory extends TPLinkPlatformAccessory<L510E> {
         }
       }
       setTimeout(()=>{
-        this.updateState(interval + 300000);
+        this.updateState(interval);
       }, interval);
     }).catch(()=>{
       this.setNoResponse();
@@ -146,9 +146,5 @@ export class L510EAccessory extends TPLinkPlatformAccessory<L510E> {
         this.updateState(interval + 300000);
       }, interval);
     });
-
-    setTimeout(()=>{
-      this.updateState(interval);
-    }, interval);
   }
 }
